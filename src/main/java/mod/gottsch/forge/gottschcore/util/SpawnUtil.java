@@ -19,8 +19,13 @@
  */
 package mod.gottsch.forge.gottschcore.util;
 
+import mod.gottsch.forge.gottschcore.GottschCore;
+import mod.gottsch.forge.gottschcore.mobset.GroupMember;
+import mod.gottsch.forge.gottschcore.mobset.MobGroup;
+import mod.gottsch.forge.gottschcore.mobset.SpawnedGroup;
 import mod.gottsch.forge.gottschcore.spatial.ICoords;
 import net.minecraft.core.BlockPos;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
@@ -29,6 +34,8 @@ import net.minecraft.world.entity.*;
 import net.minecraft.world.level.NaturalSpawner;
 import net.minecraftforge.event.ForgeEventFactory;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -139,6 +146,46 @@ public class SpawnUtil {
         Optional<? extends LivingEntity> optionalMob = spawnMob(level, random, entityType, coords);
         optionalMob.ifPresent(level::addFreshEntityWithPassengers);
         return optionalMob;
+    }
+
+    /**
+     * Spawns a whole {@link MobGroup} near {@code coords} and adds it to the world: the leader first,
+     * then its members, each placed as {@link #spawnAndAddMob} places a single mob.
+     *
+     * <p>If the leader cannot be placed nothing spawns, since followers without their leader are not
+     * the group. A member that cannot be placed is left out and the rest still spawn.
+     *
+     * @return what spawned, or empty if the leader did not
+     */
+    public static Optional<SpawnedGroup> spawnAndAddGroup(ServerLevel level, RandomSource random, MobGroup group, ICoords coords) {
+        Optional<? extends LivingEntity> leader = spawnAndAddById(level, random, group.leader(), coords);
+        if (leader.isEmpty()) {
+            GottschCore.LOGGER.debug("no group spawned @ {}: its leader {} could not be placed", coords.toShortString(), group.leader());
+            return Optional.empty();
+        }
+        List<SpawnedGroup.Member> members = new ArrayList<>();
+        for (GroupMember member : group.members()) {
+            int count = member.roll(random);
+            for (int i = 0; i < count; i++) {
+                Optional<? extends LivingEntity> mob = spawnAndAddById(level, random, member.id(), coords);
+                if (mob.isPresent()) {
+                    members.add(new SpawnedGroup.Member(member, mob.get()));
+                } else {
+                    GottschCore.LOGGER.debug("{} @ {} spawned without its {}: it could not be placed", group.leader(), coords.toShortString(), member.id());
+                }
+            }
+        }
+        return Optional.of(new SpawnedGroup(group, leader.get(), List.copyOf(members)));
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Optional<? extends LivingEntity> spawnAndAddById(ServerLevel level, RandomSource random, ResourceLocation id, ICoords coords) {
+        Optional<EntityType<?>> type = EntityType.byString(id.toString());
+        if (type.isEmpty()) {
+            GottschCore.LOGGER.warn("mob group names an unknown entity type -> {}", id);
+            return Optional.empty();
+        }
+        return spawnAndAddMob(level, random, (EntityType<? extends LivingEntity>) type.get(), coords);
     }
 
 }

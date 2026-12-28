@@ -17,6 +17,7 @@ package mod.gottsch.forge.gottschcore.block.entity;
 
 import mod.gottsch.forge.gottschcore.GottschCore;
 import mod.gottsch.forge.gottschcore.mobset.MobSetDataRegistry;
+import mod.gottsch.forge.gottschcore.mobset.SpawnedGroup;
 import mod.gottsch.forge.gottschcore.random.RandomHelper;
 import mod.gottsch.forge.gottschcore.random.WeightedCollection;
 import mod.gottsch.forge.gottschcore.size.IntegerRange;
@@ -182,6 +183,16 @@ public class ProximityMobSetSpawnerBlockEntity extends AbstractProximityBlockEnt
         ResourceLocation selectedMobSet = selectMobSetName(random);
 
         MobSetDataRegistry.get(selectedMobSet).ifPresent(data -> {
+            // a set of groups: each draw spawns a whole line-up, and the mob count counts groups
+            if (data.hasGroups()) {
+                for (int i = 0; i < numberOfMobs; i++) {
+                    data.drawGroup(random)
+                            .flatMap(group -> SpawnUtil.spawnAndAddGroup(level, random, group, blockCoords))
+                            .ifPresent(spawned -> onGroupSpawned(level, spawned));
+                }
+                return;
+            }
+
             WeightedCollection<Integer, ResourceLocation> collection = new WeightedCollection<>();
             data.getMobs().forEach(weightedMob -> collection.add(weightedMob.weight(), weightedMob.id()));
 
@@ -200,6 +211,14 @@ public class ProximityMobSetSpawnerBlockEntity extends AbstractProximityBlockEnt
         });
         // TODO this doesn't account for a wrong mobSet ID - do we ignore or use a default list?
         this.selfDestruct();
+    }
+
+    /**
+     * Called once for each group that spawned, after all of it is in the world. Does nothing here.
+     * GottschCore does not know what a pet is, so a mod whose mobs can be owned overrides this to
+     * bond {@link SpawnedGroup#pets()} to their leader.
+     */
+    protected void onGroupSpawned(ServerLevel level, SpawnedGroup group) {
     }
 
     /**
