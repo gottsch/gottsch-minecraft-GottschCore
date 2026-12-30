@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.11.0] - Unreleased
+
+### Added
+- **Mob groups**: a mob set can list `groups` instead of `mobs`. A group is a `leader` with optional `members`, drawn by `weight` and spawned together, so a mage always arrives with its hound. `count` is then the number of groups.
+  - Each member has an `id`, and optionally a `count` (a number, or a `min` and `max`), a `chance` of coming along at all, and `pet`.
+  - If the leader can't be placed, none of the group spawns.
+  - A set must have `mobs` or `groups`, not both. Existing mob sets work as before.
+  - When two data packs define the same set of groups, a repeated line-up takes the later weight and new ones are added.
+- `SpawnUtil.spawnAndAddGroup` spawns a group anywhere, and `ProximityMobSetSpawnerBlockEntity.onGroupSpawned` lets a mod act on a group its spawner released, such as bonding a pet to its leader.
+
 ## [2.10.0] - 2026-10-16
 
 ### Added

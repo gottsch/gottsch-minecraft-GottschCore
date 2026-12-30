@@ -11,6 +11,8 @@ import net.minecraft.server.packs.resources.SimpleJsonResourceReloadListener;
 import net.minecraft.util.profiling.ProfilerFiller;
 
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -89,9 +91,19 @@ public class MobSetDataHandler extends SimpleJsonResourceReloadListener {
      * this is where the core logic from the original TODOs is implemented.
      * assumes MobSetData has appropriate setters or a builder for creating a new instance.
      */
-    private MobSetData mergeMobSetData(MobSetData existingData, MobSetData newData) {
+    static MobSetData mergeMobSetData(MobSetData existingData, MobSetData newData) {
         // 1. update/replace Count
         MobSetData result = existingData.withCount(newData.getCount());
+
+        // a set is either mobs or groups, so files that disagree cannot be combined: the later one wins
+        if (existingData.hasGroups() != newData.hasGroups()) {
+            GottschCore.LOGGER.warn("mob_set {} is defined with both mobs and groups by different data packs; using the later one", newData.getId());
+            return newData.hasGroups() ? result.withGroups(newData.getGroups()) : result.withMobs(newData.getMobs());
+        }
+
+        if (newData.hasGroups()) {
+            return result.withGroups(mergeGroups(existingData.getGroups(), newData.getGroups()));
+        }
 
         // 2. merge mobs: use a Map for efficient lookups and updates
         Map<ResourceLocation, WeightedMob> mergedMobs = result.getMobs().stream()
@@ -116,5 +128,15 @@ public class MobSetDataHandler extends SimpleJsonResourceReloadListener {
 
         // create the final MobSetData with the merged list of Mobs
         return result.withMobs(mergedMobs.values().stream().toList());
+    }
+
+    /** A line-up already in the set takes the incoming weight; any other is added. */
+    private static List<MobGroup> mergeGroups(List<MobGroup> existing, List<MobGroup> incoming) {
+        List<MobGroup> merged = new ArrayList<>(existing);
+        for (MobGroup group : incoming) {
+            merged.removeIf(group::sameLineUp);
+            merged.add(group);
+        }
+        return merged;
     }
 }
